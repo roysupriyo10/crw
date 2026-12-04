@@ -463,6 +463,21 @@ const HTML_SNAPSHOT_JS: &str = r#"
     if (!hasShadow) return document.documentElement.outerHTML;
 
     const escAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    // Text must be escaped like `outerHTML` does it, or a page that merely
+    // *mentions* a tag (`<code>&lt;iframe&gt;</code>`) hands the HTML parser a
+    // real one and loses everything after it. Raw-text parents keep their
+    // content verbatim, as in the HTML serialization algorithm.
+    const RAW_TEXT = new Set([
+        'style','script','xmp','iframe','noembed','noframes','plaintext','noscript'
+    ]);
+    const escText = (v) => String(v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const serializeText = (node) => {
+        const p = node.parentNode;
+        const raw = p && p.nodeType === Node.ELEMENT_NODE
+            && RAW_TEXT.has(p.tagName.toLowerCase());
+        return raw ? node.textContent : escText(node.textContent);
+    };
     const serializeAttrs = (node) => {
         let s = '';
         for (const a of node.attributes || []) {
@@ -472,7 +487,7 @@ const HTML_SNAPSHOT_JS: &str = r#"
     };
 
     const serialize = (node) => {
-        if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+        if (node.nodeType === Node.TEXT_NODE) return serializeText(node);
         if (node.nodeType === Node.COMMENT_NODE) return '';
         if (node.nodeType !== Node.ELEMENT_NODE) return '';
         const tag = node.tagName.toLowerCase();
@@ -496,7 +511,7 @@ const HTML_SNAPSHOT_JS: &str = r#"
     };
 
     const serializeShadowChild = (node, host) => {
-        if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+        if (node.nodeType === Node.TEXT_NODE) return serializeText(node);
         if (node.nodeType === Node.COMMENT_NODE) return '';
         if (node.nodeType !== Node.ELEMENT_NODE) return '';
         const tag = node.tagName.toLowerCase();
